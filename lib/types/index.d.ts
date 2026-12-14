@@ -11,6 +11,7 @@ import type { Context } from '@deepseek-ai/cordis';
 /** Request accepted by the direct browser recovery action. */
 export interface TurnContinuationRequest {
     sessionId: string;
+    startSeq: number;
 }
 /** Direct recovery admission receipt. */
 export interface TurnContinuationResult {

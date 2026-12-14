@@ -7,6 +7,7 @@ declare module '@deepseek-ai/dsh-llm' {
 /** Host half of the direct interrupted-turn continuation action. */
 
 import type {} from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-api-session-controller'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
@@ -22,6 +23,7 @@ const CONTINUATION_SUMMARY = '继续未完成任务'
 /** Request accepted by the direct browser recovery action. */
 export interface TurnContinuationRequest {
   sessionId: string
+  startSeq: number
 }
 
 /** Direct recovery admission receipt. */
@@ -38,23 +40,56 @@ function createTurnContinuationService(protocol: ContinuationProtocol) {
   const initializers: Array<(this: TurnContinuationService) => void> = []
 
   class TurnContinuationService extends protocol.TypertRemoteService {
+    private readonly inFlight = new Set<SessionId>()
+
     constructor(ctx: Context) {
       super(ctx, 'turnContinuation')
       for (const initialize of initializers) initialize.call(this)
     }
 
-    /** Queue a plugin-origin continuation so the browser adds no user-message bubble. */
+    /** Continue the selected turn and acknowledge the durable admission. */
     async continue(request: TurnContinuationRequest): Promise<TurnContinuationResult> {
-      const agent = this.ctx.agents.get(SessionId(request.sessionId))
-      if (agent === undefined) throw new Error('当前会话已不可用。')
-      if (agent.status !== 'idle') throw new Error('Agent 正在运行。')
-      agent.followup({
-        id: MessageId(crypto.randomUUID()),
-        role: 'user',
-        content: [{ type: 'text', text: CONTINUATION_TEXT }],
-        source: { kind: `plugin:${PLUGIN_NAME}`, form: 'notice', summary: CONTINUATION_SUMMARY },
-      })
-      return { accepted: true }
+      const id = SessionId(request.sessionId)
+      if (this.inFlight.has(id)) throw new Error('当前会话正在受理继续请求。')
+      this.inFlight.add(id)
+      try {
+        const resolved = await this.ctx.sessionController.resolveAgent(id)
+        if ('error' in resolved) throw new Error(resolved.error.message)
+        const { agent } = resolved
+        if (agent.status !== 'idle') throw new Error('Agent 正在运行。')
+        const events = agent.session.snapshotEvents()
+        const start = events.findLast(event => event.type === 'turn/start'
+          && event.seq >= agent.session.inheritedEventCount)
+        if (start?.seq !== request.startSeq) throw new Error('所选回合已不是当前会话的最后一个回合。')
+        const end = events.findLast(event => event.type === 'turn/end' && event.seq > start.seq)
+        const reason = end?.type === 'turn/end' ? end.data.reason : undefined
+        if (reason !== undefined && reason.kind !== 'interrupted' && reason.kind !== 'error') {
+          throw new Error('所选回合的结束状态不支持继续。')
+        }
+        if (end !== undefined && events.some(event => event.type === 'user/message' && event.seq > end.seq)) {
+          throw new Error('会话已有更新的用户输入。')
+        }
+        const quota = reason?.kind === 'error' && (reason.error.code === 'QUOTA'
+          || (reason.error.code === 'PI_AI_ERROR' && /402 status code/u.test(reason.error.message)))
+        const resume = reason?.kind !== 'error' ? agent.continueInterrupted : quota ? agent.continueQuotaFailure : undefined
+        if (resume !== undefined) {
+          if (!resume.call(agent, start.seq)) throw new Error('Agent 当前无法继续所选回合。')
+        } else {
+          if (agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) {
+            throw new Error('会话仍有待处理输入，请先处理原输入。')
+          }
+          agent.followup({
+            id: MessageId(crypto.randomUUID()),
+            role: 'user',
+            content: [{ type: 'text', text: CONTINUATION_TEXT }],
+            source: { kind: `plugin:${PLUGIN_NAME}`, form: 'notice', summary: CONTINUATION_SUMMARY },
+          })
+        }
+        if (!await this.ctx.sessions.flush(agent.session)) throw new Error('无法确认继续请求已写入会话。')
+        return { accepted: true }
+      } finally {
+        this.inFlight.delete(id)
+      }
     }
   }
 
@@ -90,8 +125,8 @@ function createProfileTurnContinuationService(): typeof LocalTurnContinuationSer
 
 /** Register the host-side direct continuation operation. */
 export function apply(ctx: Context): void {
-  ctx.inject(['agents'], (agentCtx) => {
+  ctx.inject(['sessionController', 'sessions'], (sessionCtx) => {
     const TurnContinuationService = createProfileTurnContinuationService()
-    new TurnContinuationService(agentCtx)
+    new TurnContinuationService(sessionCtx)
   })
 }

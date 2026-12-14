@@ -14,12 +14,20 @@ interface TurnContinuationResult {
   accepted: true
 }
 
+interface TurnContinuationRemote {
+  continue: (request: { sessionId: SessionId; startSeq: number }) =>
+    Promise<{ ok?: boolean; value?: TurnContinuationResult; error?: { message?: string } }>
+}
+
 const requestSchema = {
-  parse(value: unknown): { sessionId: string } {
+  parse(value: unknown): { sessionId: string; startSeq: number } {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Turn continuation request is invalid.')
-    const request = value as { sessionId?: unknown }
+    const request = value as { sessionId?: unknown; startSeq?: unknown }
     if (typeof request.sessionId !== 'string' || request.sessionId === '') throw new TypeError('Turn continuation session id is invalid.')
-    return { sessionId: request.sessionId }
+    if (typeof request.startSeq !== 'number' || !Number.isSafeInteger(request.startSeq) || request.startSeq < 0) {
+      throw new TypeError('Turn continuation start sequence is invalid.')
+    }
+    return { sessionId: request.sessionId, startSeq: request.startSeq }
   },
 }
 
@@ -51,29 +59,21 @@ const turnContinuationRemote = {
 /** Browser services required by this client-only slot contribution. */
 export const inject: string[] = ['slots', 'remote']
 
-function continuationFor(
-  service: { continue?: (request: { sessionId: SessionId }) => Promise<{ ok?: boolean, value?: TurnContinuationResult, error?: { message?: string } }> },
-  sessionId: SessionId,
-): TurnContinuationInjected['continueTurn'] {
-  return async () => {
-    if (service.continue === undefined) throw new Error('继续服务尚未就绪。')
-    const result = await service.continue({ sessionId })
-    if (!result.ok || result.value === undefined) throw new Error(result.error?.message ?? '继续失败。')
-  }
-}
-
 /** Register the direct recovery action under interrupted or terminal-error turns. */
 export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const dispose = await ctx.remote.$mount(turnContinuationRemote)
-  const service = ctx.reflect.get('remote.turnContinuation') as {
-    continue?: (request: { sessionId: SessionId }) => Promise<{ ok?: boolean, value?: TurnContinuationResult, error?: { message?: string } }>
-  } | undefined
+  const service = ctx.reflect.get('remote.turnContinuation') as TurnContinuationRemote | undefined
   if (service?.continue === undefined) throw new Error('Turn continuation Remote did not mount.')
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register<'conversation.chat.turnTail', TurnContinuationInjected>({
     name: 'conversation.chat.turnTail',
     id: 'turn-continuation',
     priority: 20,
-    inject: (sessionId) => ({ continueTurn: continuationFor(service, sessionId) }),
+    inject: (sessionId) => ({
+      async continueTurn(startSeq) {
+        const result = await service.continue({ sessionId, startSeq })
+        if (!result.ok || result.value === undefined) throw new Error(result.error?.message ?? '继续失败。')
+      },
+    }),
   }, TurnContinuation))
   return dispose
 }

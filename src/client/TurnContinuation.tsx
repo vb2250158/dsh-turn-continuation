@@ -4,10 +4,10 @@ import * as React from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 
-/** Callback injected at session scope to continue through the public Session prompt API. */
+/** Callback injected at session scope to recover a durable turn. */
 export interface TurnContinuationInjected {
   /** Start one fresh continuation turn from the durable conversation context. */
-  continueTurn: () => Promise<void>
+  continueTurn: (startSeq: number) => Promise<void>
 }
 
 /** Turn-tail slot props plus the continuation operation. */
@@ -27,17 +27,24 @@ export function selectInterruptedTurn(owner: Pick<TurnContinuationProps, 'turn'>
 /** Render an explicit recovery action only below a crash-interrupted turn. */
 export function TurnContinuation(props: TurnContinuationProps) {
   const running = props.useSession(snapshot => snapshot.running)
+  const submitted = React.useRef(false)
   const [busy, setBusy] = React.useState(false)
+  const [accepted, setAccepted] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const startSeq = props.turn.start?.seq
 
-  if (!isInterruptedTurn(props)) return null
+  if (!isInterruptedTurn(props) || startSeq === undefined) return null
 
   const continueTurn = async (): Promise<void> => {
+    if (submitted.current) return
+    submitted.current = true
     setBusy(true)
     setError(null)
     try {
-      await props.continueTurn()
+      await props.continueTurn(startSeq)
+      setAccepted(true)
     } catch (reason) {
+      submitted.current = false
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       setBusy(false)
@@ -50,10 +57,10 @@ export function TurnContinuation(props: TurnContinuationProps) {
         type="button"
         variant="outline"
         size="sm"
-        disabled={running || busy}
+        disabled={running || busy || accepted}
         onClick={() => { void continueTurn() }}
       >
-        {busy ? '正在继续…' : '继续重试'}
+        {busy ? '正在继续…' : accepted ? '已继续' : '继续重试'}
       </Button>
       {running && <span role="status" style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px' }}>Agent 正在运行</span>}
       {error !== null && <span role="alert" style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px' }}>继续失败：{error}</span>}

@@ -15,18 +15,20 @@ test('published Host and Client declaration entries accept valid consumers and r
   await writeFile(file, `
     import { apply as hostApply, type TurnContinuationRequest, type TurnContinuationResult } from 'dsh-turn-continuation'
     import { apply as clientApply, inject } from 'dsh-turn-continuation/client'
-    const request: TurnContinuationRequest = { sessionId: 'example-session' }
+    const request: TurnContinuationRequest = { sessionId: 'example-session', startSeq: 0 }
     const result: TurnContinuationResult = { accepted: true }
     const slots: string[] = inject
     let hostReturn: ReturnType<typeof hostApply> = undefined
     let disposer: ReturnType<typeof clientApply> = Promise.resolve(async () => {})
     // @ts-expect-error session identities must be strings
-    const invalidRequest: TurnContinuationRequest = { sessionId: 42 }
+    const invalidRequest: TurnContinuationRequest = { sessionId: 42, startSeq: 0 }
+    // @ts-expect-error recovery must name the original turn start
+    const unboundRequest: TurnContinuationRequest = { sessionId: 'example-session' }
     // @ts-expect-error admission receipts only represent acceptance
     const invalidReceipt: TurnContinuationResult = { accepted: false }
     // @ts-expect-error clients return an asynchronous disposer
     disposer = Promise.resolve(() => 42)
-    void [request, result, slots, hostReturn, disposer, invalidRequest, invalidReceipt]
+    void [request, result, slots, hostReturn, disposer, invalidRequest, unboundRequest, invalidReceipt]
   `)
   const options = { noEmit: true, strict: true, skipLibCheck: true,
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
