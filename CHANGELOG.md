@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 (2026-12-23)
+
+- 插件安装清单新增 DSH 0.4.0-alpha.1、Cordis 4.2.2-alpha.1，保留原版本范围。
+- The plugin manifest now accepts DSH 0.4.0-alpha.1, Cordis 4.2.2-alpha.1. Previous version ranges remain in the manifest.
+
 ## 0.1.9 (2026-11-02)
 
 - Generate both advertised TypeScript declaration entries from annotated Host and Client source using TypeScript; preserve runtime continuation behavior and existing public export paths.
