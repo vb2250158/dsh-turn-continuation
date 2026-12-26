@@ -2,7 +2,7 @@
 
 The build emits Host and Client declarations separately from their annotated source. Both existing public type entries ship in the package; generation fails on unsupported inferred exports. / 构建从宿主和客户端的已标注源码分别生成声明；既有类型导出随包发布，无法生成的推断导出会使构建失败。
 
-This release supports DSH 0.4.0-alpha.1 and compatible DSH 0.2 releases starting with 0.2.1-alpha.1. See [compatibility details](docs/dsh-0.2-compatibility.md).
+This release supports DSH 0.4.0-alpha.2 and compatible DSH 0.2 releases starting with 0.2.1-alpha.1. See [compatibility details](docs/dsh-0.2-compatibility.md).
 
 在意外中断或终止失败的 Agent 回合下显示继续重试按钮。宿主核对所选回合，确认续跑请求写入会话后才返回成功。RC.2 的原生中断和额度恢复复用原输入及已记录的工具结果。
 
