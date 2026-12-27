@@ -2,7 +2,9 @@
 
 The build emits Host and Client declarations separately from their annotated source. Both existing public type entries ship in the package; generation fails on unsupported inferred exports. / 构建从宿主和客户端的已标注源码分别生成声明；既有类型导出随包发布，无法生成的推断导出会使构建失败。
 
-This release supports DSH 0.4.0-alpha.2 and compatible DSH 0.2 releases starting with 0.2.1-alpha.1. See [compatibility details](docs/dsh-0.2-compatibility.md).
+The Host declares its continuation notice source through `@deepseek-ai/dsh-llm/types`. / 宿主通过 `@deepseek-ai/dsh-llm/types` 声明续跑通知来源。
+
+Version 0.1.13 supports DSH 0.4.0-alpha.2 and compatible DSH 0.2 releases starting with 0.2.1-alpha.1. See [compatibility details](docs/dsh-0.2-compatibility.md).
 
 在意外中断或终止失败的 Agent 回合下显示继续重试按钮。宿主核对所选回合，确认续跑请求写入会话后才返回成功。RC.2 的原生中断和额度恢复复用原输入及已记录的工具结果。
 
@@ -41,3 +43,5 @@ MIT
 The plugin list shows **Turn continuation** in English and **任务续跑** in Chinese, following the DSH interface language. `locale/en.json` and `locale/zh.json` provide the title and description; `icon.svg` supplies self-contained artwork. The package exports and publishes these resources. The icon is adapted from Lucide; see [ICON_LICENSE.txt](ICON_LICENSE.txt).
 
 The icon uses a centered 36 × 36 viewBox to leave more space around the artwork inside the plugin icon frame.
+
+> 0.1.14 的兼容目标为 DSH 0.4.0-rc.1（上游 a27af8b2726eccfcbdbffc1c79b5100248bb81bc）；测试与部署结果待单独确认。
