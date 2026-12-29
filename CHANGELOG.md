@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 (2026-12-29)
+
+- 扩展兼容范围，新增 Cordis 4.3.1-alpha.1、DSH 0.4.1-alpha.1。
+- Add Cordis 4.3.1-alpha.1, DSH 0.4.1-alpha.1 to the supported version ranges.
+
 ## 0.1.14 (2026-12-26)
 
 - 续跑通知来源的类型扩展改用 LLM 公开类型入口。
